@@ -1,0 +1,755 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FetchLab — Frontend ↔ Backend</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Mono:wght@400;500&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet" />
+  <style>
+    /* ── RESET & TOKENS ───────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:        #0a0b0f;
+      --surface:   #111318;
+      --border:    #1f2330;
+      --text:      #e8eaf0;
+      --muted:     #5a6075;
+      --accent:    #4fffb0;
+      --accent2:   #a78bfa;
+      --danger:    #ff5f6d;
+      --warn:      #f9a825;
+      --radius:    12px;
+      --mono:      'DM Mono', monospace;
+      --serif:     'DM Serif Display', serif;
+      --sans:      'DM Sans', sans-serif;
+    }
+
+    html, body {
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      font-size: 15px;
+      line-height: 1.6;
+    }
+
+    /* ── NOISE TEXTURE OVERLAY ────────────────────── */
+    body::before {
+      content: '';
+      position: fixed; inset: 0;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='1'/%3E%3C/svg%3E");
+      opacity: 0.025;
+      pointer-events: none;
+      z-index: 9999;
+    }
+
+    /* ── LAYOUT ───────────────────────────────────── */
+    .app {
+      min-height: 100vh;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      grid-template-rows: auto 1fr;
+    }
+
+    /* ── HEADER ───────────────────────────────────── */
+    header {
+      grid-column: 1 / -1;
+      padding: 28px 40px 24px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .logo {
+      display: flex;
+      align-items: baseline;
+      gap: 10px;
+    }
+
+    .logo h1 {
+      font-family: var(--serif);
+      font-size: 26px;
+      letter-spacing: -0.5px;
+      color: var(--text);
+    }
+
+    .logo .tag {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--accent);
+      background: rgba(79,255,176,0.08);
+      border: 1px solid rgba(79,255,176,0.2);
+      padding: 2px 8px;
+      border-radius: 4px;
+    }
+
+    .server-status {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .dot {
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      background: var(--muted);
+      transition: background 0.4s;
+    }
+    .dot.online  { background: var(--accent); box-shadow: 0 0 8px var(--accent); }
+    .dot.offline { background: var(--danger); }
+
+    /* ── PANELS ───────────────────────────────────── */
+    .panel {
+      padding: 36px 40px;
+      border-right: 1px solid var(--border);
+    }
+    .panel:last-child { border-right: none; }
+
+    .panel-label {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--accent2);
+      text-transform: uppercase;
+      letter-spacing: 2px;
+      margin-bottom: 24px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .panel-label::before {
+      content: '';
+      display: inline-block;
+      width: 20px; height: 1px;
+      background: var(--accent2);
+    }
+
+    /* ── FORM ─────────────────────────────────────── */
+    .form-group {
+      margin-bottom: 20px;
+    }
+
+    label {
+      display: block;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--muted);
+      margin-bottom: 7px;
+      letter-spacing: 0.5px;
+    }
+
+    input, select {
+      width: 100%;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 11px 14px;
+      font-family: var(--sans);
+      font-size: 14px;
+      color: var(--text);
+      outline: none;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+
+    input::placeholder { color: var(--muted); }
+
+    input:focus, select:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(79,255,176,0.08);
+    }
+
+    select option { background: #1a1d26; }
+
+    .btn {
+      width: 100%;
+      padding: 13px 20px;
+      border: none;
+      border-radius: var(--radius);
+      font-family: var(--sans);
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.2s;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: #0a0b0f;
+      margin-top: 8px;
+    }
+
+    .btn-primary:hover { background: #3de89f; transform: translateY(-1px); }
+    .btn-primary:active { transform: translateY(0); }
+
+    .btn-primary:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+      transform: none;
+    }
+
+    .btn-secondary {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--muted);
+      margin-top: 10px;
+      font-size: 13px;
+    }
+
+    .btn-secondary:hover {
+      border-color: var(--accent2);
+      color: var(--accent2);
+    }
+
+    /* Loading spinner inside button */
+    .spinner {
+      display: inline-block;
+      width: 14px; height: 14px;
+      border: 2px solid rgba(0,0,0,0.3);
+      border-top-color: #0a0b0f;
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+      vertical-align: middle;
+      margin-right: 6px;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── TOAST ────────────────────────────────────── */
+    .toast {
+      margin-top: 18px;
+      padding: 12px 16px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-family: var(--mono);
+      display: none;
+      animation: slideIn 0.3s ease;
+    }
+
+    .toast.show { display: block; }
+    .toast.success { background: rgba(79,255,176,0.1); border: 1px solid rgba(79,255,176,0.25); color: var(--accent); }
+    .toast.error   { background: rgba(255,95,109,0.1);  border: 1px solid rgba(255,95,109,0.25); color: var(--danger); }
+    .toast.info    { background: rgba(167,139,250,0.1); border: 1px solid rgba(167,139,250,0.25); color: var(--accent2); }
+
+    @keyframes slideIn {
+      from { opacity: 0; transform: translateY(-8px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    /* ── USERS TABLE ──────────────────────────────── */
+    .users-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 20px;
+    }
+
+    .count-badge {
+      font-family: var(--mono);
+      font-size: 12px;
+      background: rgba(79,255,176,0.08);
+      border: 1px solid rgba(79,255,176,0.15);
+      color: var(--accent);
+      padding: 3px 10px;
+      border-radius: 20px;
+    }
+
+    .user-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px 16px;
+      margin-bottom: 10px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      animation: fadeUp 0.35s ease both;
+      transition: border-color 0.2s;
+    }
+
+    .user-card:hover { border-color: #2a2f40; }
+
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(10px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    .avatar {
+      width: 38px; height: 38px;
+      border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      font-family: var(--serif);
+      font-size: 16px;
+      flex-shrink: 0;
+      background: linear-gradient(135deg, rgba(79,255,176,0.15), rgba(167,139,250,0.15));
+      border: 1px solid var(--border);
+      color: var(--text);
+    }
+
+    .user-info { flex: 1; min-width: 0; }
+    .user-name { font-size: 14px; font-weight: 500; }
+    .user-meta {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .role-pill {
+      font-family: var(--mono);
+      font-size: 10px;
+      padding: 3px 8px;
+      border-radius: 4px;
+      flex-shrink: 0;
+    }
+
+    .role-developer { background: rgba(79,255,176,0.1); color: var(--accent); border: 1px solid rgba(79,255,176,0.2); }
+    .role-designer   { background: rgba(167,139,250,0.1); color: var(--accent2); border: 1px solid rgba(167,139,250,0.2); }
+    .role-student   { background: rgba(249,168,37,0.1); color: var(--warn); border: 1px solid rgba(249,168,37,0.2); }
+    .role-other     { background: rgba(90,96,117,0.2); color: var(--muted); border: 1px solid var(--border); }
+
+    .btn-delete {
+      background: transparent;
+      border: none;
+      cursor: pointer;
+      color: var(--muted);
+      font-size: 16px;
+      padding: 4px;
+      border-radius: 6px;
+      transition: color 0.2s, background 0.2s;
+      flex-shrink: 0;
+    }
+    .btn-delete:hover { color: var(--danger); background: rgba(255,95,109,0.1); }
+
+    .empty-state {
+      text-align: center;
+      padding: 48px 20px;
+      color: var(--muted);
+    }
+    .empty-state .icon { font-size: 32px; margin-bottom: 12px; }
+    .empty-state p { font-size: 13px; }
+
+    /* ── CODE PANEL ───────────────────────────────── */
+    .code-section {
+      grid-column: 1 / -1;
+      border-top: 1px solid var(--border);
+    }
+
+    .tabs {
+      display: flex;
+      gap: 0;
+      border-bottom: 1px solid var(--border);
+      padding: 0 40px;
+    }
+
+    .tab {
+      font-family: var(--mono);
+      font-size: 12px;
+      padding: 14px 20px;
+      cursor: pointer;
+      color: var(--muted);
+      border-bottom: 2px solid transparent;
+      transition: all 0.2s;
+      margin-bottom: -1px;
+    }
+
+    .tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+    .tab:hover:not(.active) { color: var(--text); }
+
+    .code-body { padding: 28px 40px; }
+
+    .code-block {
+      display: none;
+    }
+    .code-block.active { display: block; }
+
+    pre {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px 22px;
+      overflow-x: auto;
+      font-family: var(--mono);
+      font-size: 13px;
+      line-height: 1.7;
+      counter-reset: line;
+    }
+
+    .line { display: block; }
+    .line::before {
+      counter-increment: line;
+      content: counter(line);
+      display: inline-block;
+      width: 28px;
+      color: var(--border);
+      margin-right: 16px;
+      text-align: right;
+      user-select: none;
+    }
+
+    .kw  { color: #a78bfa; }
+    .fn  { color: #4fffb0; }
+    .str { color: #f9a825; }
+    .cm  { color: #3d4455; font-style: italic; }
+    .num { color: #ff9d75; }
+
+    /* ── NETWORK LOG ──────────────────────────────── */
+    .network-log {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      font-family: var(--mono);
+      font-size: 12px;
+      max-height: 200px;
+      overflow-y: auto;
+    }
+
+    .log-entry {
+      padding: 8px 16px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      gap: 14px;
+      align-items: baseline;
+      animation: fadeUp 0.2s ease;
+    }
+    .log-entry:last-child { border-bottom: none; }
+
+    .log-method { font-weight: 500; min-width: 48px; }
+    .log-method.GET    { color: #4fffb0; }
+    .log-method.POST   { color: #a78bfa; }
+    .log-method.DELETE { color: #ff5f6d; }
+
+    .log-url  { color: var(--muted); flex: 1; }
+    .log-status { min-width: 30px; }
+    .log-status.ok  { color: var(--accent); }
+    .log-status.err { color: var(--danger); }
+    .log-time { color: #3d4455; font-size: 11px; }
+  </style>
+</head>
+<body>
+<div class="app">
+
+  <!-- ── HEADER ── -->
+  <header>
+    <div class="logo">
+      <h1>FetchLab</h1>
+      <span class="tag">frontend ↔ backend</span>
+    </div>
+    <div class="server-status">
+      <div class="dot" id="dot"></div>
+      <span id="statusText">checking…</span>
+    </div>
+  </header>
+
+  <!-- ── LEFT PANEL: FORM ── -->
+  <div class="panel">
+    <div class="panel-label">Register User</div>
+
+    <div class="form-group">
+      <label>Full Name</label>
+      <input type="text" id="name" placeholder="e.g. Lelouch vi Britannia" autocomplete="off" />
+    </div>
+
+    <div class="form-group">
+      <label>Email Address</label>
+      <input type="email" id="email" placeholder="e.g. zero@requiem.com" autocomplete="off" />
+    </div>
+
+    <div class="form-group">
+      <label>Role</label>
+      <select id="role">
+        <option value="">— Select a role —</option>
+        <option value="developer">Developer</option>
+        <option value="designer">Designer</option>
+        <option value="student">Student</option>
+        <option value="other">Other</option>
+      </select>
+    </div>
+
+    <button class="btn btn-primary" id="submitBtn" onclick="registerUser()">
+      Submit via POST /api/register
+    </button>
+
+    <button class="btn btn-secondary" onclick="fetchUsers()">
+      ↻ Refresh — GET /api/users
+    </button>
+
+    <div class="toast" id="toast"></div>
+  </div>
+
+  <!-- ── RIGHT PANEL: USERS ── -->
+  <div class="panel">
+    <div class="users-header">
+      <div class="panel-label" style="margin-bottom:0">Registered Users</div>
+      <span class="count-badge" id="countBadge">0 users</span>
+    </div>
+    <div id="usersList">
+      <div class="empty-state">
+        <div class="icon">◌</div>
+        <p>No users yet.<br/>Submit the form to call the API.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── CODE SECTION ── -->
+  <div class="code-section">
+    <div class="tabs">
+      <div class="tab active" onclick="switchTab('fetch')">fetch() — How it works</div>
+      <div class="tab" onclick="switchTab('backend')">backend/server.js</div>
+      <div class="tab" onclick="switchTab('log')">Network Log</div>
+    </div>
+
+    <div class="code-body">
+
+      <!-- FETCH TAB -->
+      <div class="code-block active" id="tab-fetch">
+        <pre><span class="line"><span class="cm">// 1. POST request — send form data to backend</span></span>
+<span class="line"><span class="kw">const</span> <span class="fn">registerUser</span> = <span class="kw">async</span> () => {</span>
+<span class="line">  <span class="kw">const</span> body = { name, email, role };</span>
+<span class="line"></span>
+<span class="line">  <span class="kw">const</span> response = <span class="kw">await</span> <span class="fn">fetch</span>(<span class="str">"http://localhost:3000/api/register"</span>, {</span>
+<span class="line">    method: <span class="str">"POST"</span>,</span>
+<span class="line">    headers: { <span class="str">"Content-Type"</span>: <span class="str">"application/json"</span> },</span>
+<span class="line">    body: <span class="fn">JSON.stringify</span>(body),      <span class="cm">// object → JSON string</span></span>
+<span class="line">  });</span>
+<span class="line"></span>
+<span class="line">  <span class="kw">const</span> data = <span class="kw">await</span> response.<span class="fn">json</span>();   <span class="cm">// parse JSON response</span></span>
+<span class="line"></span>
+<span class="line">  <span class="kw">if</span> (response.ok) {</span>
+<span class="line">    <span class="fn">showToast</span>(data.message, <span class="str">"success"</span>);</span>
+<span class="line">    <span class="fn">fetchUsers</span>();                         <span class="cm">// refresh the list</span></span>
+<span class="line">  } <span class="kw">else</span> {</span>
+<span class="line">    <span class="fn">showToast</span>(data.message, <span class="str">"error"</span>);</span>
+<span class="line">  }</span>
+<span class="line">};</span>
+<span class="line"></span>
+<span class="line"><span class="cm">// 2. GET request — retrieve all users</span></span>
+<span class="line"><span class="kw">const</span> <span class="fn">fetchUsers</span> = <span class="kw">async</span> () => {</span>
+<span class="line">  <span class="kw">const</span> response = <span class="kw">await</span> <span class="fn">fetch</span>(<span class="str">"http://localhost:3000/api/users"</span>);</span>
+<span class="line">  <span class="kw">const</span> data     = <span class="kw">await</span> response.<span class="fn">json</span>();</span>
+<span class="line">  <span class="fn">renderUsers</span>(data.users);</span>
+<span class="line">};</span>
+<span class="line"></span>
+<span class="line"><span class="cm">// 3. DELETE request — remove a user by id</span></span>
+<span class="line"><span class="kw">const</span> <span class="fn">deleteUser</span> = <span class="kw">async</span> (id) => {</span>
+<span class="line">  <span class="kw">await</span> <span class="fn">fetch</span>(`http://localhost:<span class="num">3000</span>/api/users/<span class="num">${id}</span>`, {</span>
+<span class="line">    method: <span class="str">"DELETE"</span>,</span>
+<span class="line">  });</span>
+<span class="line">  <span class="fn">fetchUsers</span>();</span>
+<span class="line">};</span></pre>
+      </div>
+
+      <!-- BACKEND TAB -->
+      <div class="code-block" id="tab-backend">
+        <pre><span class="line"><span class="kw">const</span> express = <span class="fn">require</span>(<span class="str">"express"</span>);</span>
+<span class="line"><span class="kw">const</span> cors    = <span class="fn">require</span>(<span class="str">"cors"</span>);</span>
+<span class="line"><span class="kw">const</span> app     = <span class="fn">express</span>();</span>
+<span class="line"></span>
+<span class="line">app.<span class="fn">use</span>(<span class="fn">cors</span>());            <span class="cm">// allow cross-origin requests</span></span>
+<span class="line">app.<span class="fn">use</span>(express.<span class="fn">json</span>());    <span class="cm">// parse incoming JSON body</span></span>
+<span class="line"></span>
+<span class="line"><span class="kw">const</span> users = [];            <span class="cm">// in-memory store</span></span>
+<span class="line"></span>
+<span class="line">app.<span class="fn">get</span>(<span class="str">"/api/users"</span>, (req, res) => {</span>
+<span class="line">  res.<span class="fn">json</span>({ success: <span class="kw">true</span>, users });</span>
+<span class="line">});</span>
+<span class="line"></span>
+<span class="line">app.<span class="fn">post</span>(<span class="str">"/api/register"</span>, (req, res) => {</span>
+<span class="line">  <span class="kw">const</span> { name, email, role } = req.body;</span>
+<span class="line">  <span class="kw">if</span> (!name || !email || !role)</span>
+<span class="line">    <span class="kw">return</span> res.<span class="fn">status</span>(<span class="num">400</span>).<span class="fn">json</span>({ success: <span class="kw">false</span>, message: <span class="str">"All fields required."</span> });</span>
+<span class="line"></span>
+<span class="line">  <span class="kw">const</span> user = { id: users.length + <span class="num">1</span>, name, email, role };</span>
+<span class="line">  users.<span class="fn">push</span>(user);</span>
+<span class="line">  res.<span class="fn">status</span>(<span class="num">201</span>).<span class="fn">json</span>({ success: <span class="kw">true</span>, message: <span class="str">`Welcome, ${name}!`</span>, user });</span>
+<span class="line">});</span>
+<span class="line"></span>
+<span class="line">app.<span class="fn">delete</span>(<span class="str">"/api/users/:id"</span>, (req, res) => {</span>
+<span class="line">  <span class="kw">const</span> idx = users.<span class="fn">findIndex</span>(u => u.id === +req.params.id);</span>
+<span class="line">  users.<span class="fn">splice</span>(idx, <span class="num">1</span>);</span>
+<span class="line">  res.<span class="fn">json</span>({ success: <span class="kw">true</span> });</span>
+<span class="line">});</span>
+<span class="line"></span>
+<span class="line">app.<span class="fn">listen</span>(<span class="num">3000</span>);</span></pre>
+      </div>
+
+      <!-- NETWORK LOG TAB -->
+      <div class="code-block" id="tab-log">
+        <div class="network-log" id="networkLog">
+          <div class="log-entry">
+            <span class="log-method GET">GET</span>
+            <span class="log-url">/api/users</span>
+            <span class="log-status" id="initStatus">—</span>
+            <span class="log-time">on load</span>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+</div>
+
+<script>
+  const API = "http://localhost:3000";
+  let logEntries = [];
+
+  // ── SERVER CHECK ───────────────────────────────────────
+  async function checkServer() {
+    try {
+      const r = await fetch(`${API}/api/users`);
+      if (r.ok) {
+        document.getElementById("dot").className = "dot online";
+        document.getElementById("statusText").textContent = "localhost:3000 online";
+        document.getElementById("initStatus").textContent = "200";
+        document.getElementById("initStatus").className = "log-status ok";
+        fetchUsers();
+      }
+    } catch {
+      document.getElementById("dot").className = "dot offline";
+      document.getElementById("statusText").textContent = "server offline";
+      document.getElementById("initStatus").textContent = "ERR";
+      document.getElementById("initStatus").className = "log-status err";
+      renderOffline();
+    }
+  }
+
+  function renderOffline() {
+    document.getElementById("usersList").innerHTML = `
+      <div class="empty-state">
+        <div class="icon">⚠</div>
+        <p style="color:var(--danger)">Backend not running.<br/>
+        Start it with <code style="color:var(--accent)">node server.js</code></p>
+      </div>`;
+  }
+
+  // ── NETWORK LOG ─────────────────────────────────────────
+  function addLog(method, url, status) {
+    const log = document.getElementById("networkLog");
+    const entry = document.createElement("div");
+    entry.className = "log-entry";
+    const isOk = status >= 200 && status < 300;
+    const time = new Date().toLocaleTimeString("en-US", { hour12: false });
+    entry.innerHTML = `
+      <span class="log-method ${method}">${method}</span>
+      <span class="log-url">${url}</span>
+      <span class="log-status ${isOk ? "ok" : "err"}">${status}</span>
+      <span class="log-time">${time}</span>`;
+    log.appendChild(entry);
+    log.scrollTop = log.scrollHeight;
+  }
+
+  // ── FETCH USERS ─────────────────────────────────────────
+  async function fetchUsers() {
+    try {
+      const r = await fetch(`${API}/api/users`);
+      const data = await r.json();
+      addLog("GET", "/api/users", r.status);
+      renderUsers(data.users);
+    } catch { renderOffline(); }
+  }
+
+  // ── REGISTER USER ───────────────────────────────────────
+  async function registerUser() {
+    const name  = document.getElementById("name").value.trim();
+    const email = document.getElementById("email").value.trim();
+    const role  = document.getElementById("role").value;
+
+    if (!name || !email || !role) {
+      showToast("Please fill in all fields.", "error"); return;
+    }
+
+    const btn = document.getElementById("submitBtn");
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner"></span> Sending…';
+
+    try {
+      const r = await fetch(`${API}/api/register`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, email, role }),
+      });
+      const data = await r.json();
+      addLog("POST", "/api/register", r.status);
+
+      if (r.ok) {
+        showToast(data.message, "success");
+        document.getElementById("name").value = "";
+        document.getElementById("email").value = "";
+        document.getElementById("role").value = "";
+        fetchUsers();
+      } else {
+        showToast(data.message, "error");
+      }
+    } catch {
+      showToast("Cannot reach backend. Is the server running?", "error");
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "Submit via POST /api/register";
+    }
+  }
+
+  // ── DELETE USER ─────────────────────────────────────────
+  async function deleteUser(id) {
+    try {
+      const r = await fetch(`${API}/api/users/${id}`, { method: "DELETE" });
+      addLog("DELETE", `/api/users/${id}`, r.status);
+      fetchUsers();
+    } catch { showToast("Delete failed.", "error"); }
+  }
+
+  // ── RENDER USERS ────────────────────────────────────────
+  function renderUsers(users) {
+    const el = document.getElementById("usersList");
+    document.getElementById("countBadge").textContent = `${users.length} user${users.length !== 1 ? "s" : ""}`;
+
+    if (!users.length) {
+      el.innerHTML = `<div class="empty-state"><div class="icon">◌</div><p>No users yet.<br/>Submit the form to call the API.</p></div>`;
+      return;
+    }
+
+    el.innerHTML = users.map((u, i) => `
+      <div class="user-card" style="animation-delay:${i * 0.05}s">
+        <div class="avatar">${u.name.charAt(0)}</div>
+        <div class="user-info">
+          <div class="user-name">${u.name}</div>
+          <div class="user-meta">${u.email}</div>
+        </div>
+        <span class="role-pill role-${u.role}">${u.role}</span>
+        <button class="btn-delete" onclick="deleteUser(${u.id})" title="Remove">✕</button>
+      </div>`
+    ).join("");
+  }
+
+  // ── TOAST ────────────────────────────────────────────────
+  function showToast(msg, type) {
+    const t = document.getElementById("toast");
+    t.textContent = msg;
+    t.className = `toast show ${type}`;
+    clearTimeout(t._timer);
+    t._timer = setTimeout(() => t.className = "toast", 3500);
+  }
+
+  // ── TABS ─────────────────────────────────────────────────
+  function switchTab(name) {
+    document.querySelectorAll(".tab").forEach((t, i) => {
+      const names = ["fetch", "backend", "log"];
+      t.classList.toggle("active", names[i] === name);
+    });
+    document.querySelectorAll(".code-block").forEach(b =>
+      b.classList.toggle("active", b.id === `tab-${name}`)
+    );
+  }
+
+  checkServer();
+</script>
+</body>
+</html>
